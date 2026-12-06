@@ -84,6 +84,27 @@ python3 trap_agent.py --ion mg25 --rf-voltage 20 --rf-freq-mhz 100 --length-um 3
     --json rapport.json --markdown rapport.md
 ```
 
+### Geometrie arbitraire via un fichier JSON (`--geometry`)
+
+Pour definir n'importe quel schema d'electrodes, ecrire un fichier JSON
+(exemple fourni : `examples/seg3.json`, five-wire avec electrode centrale
+segmentee en 3 DC) :
+
+```json
+{
+  "electrodes": [
+    {"name": "r",  "rf": 1.0, "paths": [[[-5, 1.5], [-5, 0.5], [5, 0.5], [5, 1.5]]]},
+    {"name": "c2", "dc": 0.5, "paths": [[[-1.67, 0.5], [1.67, 0.5], [1.67, -0.5], [-1.67, -0.5]]]}
+  ]
+}
+```
+
+- chaque electrode = un nom + une liste de polygones (`paths`, liste de points `[x, y]`,
+  en unites de l'echelle de longueur)
+- `rf` : amplitude relative RF (mise a l'echelle par `--rf-voltage`) ; `dc` : tension DC en volts
+- commande : `python3 trap_agent.py --geometry mon_schema.json --ion mg25 --axis 0,1,2`
+- `--axis` : axes de recherche du minimum (`1,2` par defaut, `0,1,2` pour un piege 3D avec confinement axial)
+
 Rapport produit : geometrie des electrodes, centre du piege, potentiel DC + pseudo-potentiel RF,
 point selle, forces, modes normaux (approximation pseudo-potentiel **et** equations de Mathieu),
 axes des modes avec angles d'Euler, taux de chauffage dus au bruit de champ electrique.

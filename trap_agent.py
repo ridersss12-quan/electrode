@@ -47,6 +47,23 @@ def build_trap(name, params):
     raise ValueError("unknown trap: %s" % name)
 
 
+def load_geometry(path):
+    with open(path) as f:
+        spec = json.load(f)
+    electrodes = []
+    for e in spec["electrodes"]:
+        electrodes.append(PolygonPixelElectrode(
+            name=e["name"],
+            paths=[np.array(p) for p in e["paths"]],
+            dc=float(e.get("dc", 0.)),
+            rf=float(e.get("rf", 0.)),
+        ))
+    names = [e.name for e in electrodes]
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate electrode names in %s" % path)
+    return System(electrodes)
+
+
 def geometry_report(s):
     rows = []
     for e in s:
@@ -148,6 +165,10 @@ def characterize(s, x0, axis, m, q, l, o):
 def main():
     ap = argparse.ArgumentParser(description="Caracterise entierement un piege a ions.")
     ap.add_argument("--trap", default="five_wire")
+    ap.add_argument("--geometry",
+                    help="fichier JSON decrivant les electrodes (remplace --trap)")
+    ap.add_argument("--axis", default="1,2",
+                    help="axes de recherche du minimum, ex. '1,2' ou '0,1,2'")
     ap.add_argument("--edge", type=float, default=5.)
     ap.add_argument("--width", type=float, default=2.)
     ap.add_argument("--top", type=float, default=1.)
@@ -166,12 +187,19 @@ def main():
     m = IONS[args.ion] * ct.atomic_mass
     q = ct.elementary_charge
 
-    s = build_trap(args.trap, dict(edge=args.edge, width=args.width,
-                                   top=args.top, mid=args.mid, bot=args.bot))
-    s["r"].rf = args.rf_voltage * s.rf_scale(m, q, l, o)
+    if args.geometry:
+        s = load_geometry(args.geometry)
+    else:
+        s = build_trap(args.trap, dict(edge=args.edge, width=args.width,
+                                       top=args.top, mid=args.mid, bot=args.bot))
+    rf_scale = s.rf_scale(m, q, l, o)
+    for e in s:
+        if e.rf:
+            e.rf = e.rf * args.rf_voltage * rf_scale
 
-    x0 = s.minimum((0, 0, 1.), axis=(1, 2))
-    result = characterize(s, x0, (1, 2), m, q, l, o)
+    axis = tuple(int(a) for a in args.axis.split(","))
+    x0 = s.minimum((0, 0, 1.), axis=axis)
+    result = characterize(s, x0, axis, m, q, l, o)
     result["geometry"] = geometry_report(s)
     result["operating_point"] = {
         "ion": args.ion, "mass_amu": IONS[args.ion], "charge_e": q / ct.elementary_charge,
